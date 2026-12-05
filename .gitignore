@@ -1,0 +1,8 @@
+# maps and pictures saved while using it standalone
+assets/*.chunk
+assets/*.png
+exports/
+
+# builds: the engine clone and APKs (`just android`)
+.build/
+dist/

@@ -1,0 +1,91 @@
+# A tag push (v0.1, v1.2.3, ...) builds the Android APK with `just android` and
+# publishes it as that tag's GitHub release. Run by hand on a branch, it keeps
+# the APK as the run's artifact instead.
+#
+# Signing: the ANDROID_KEYSTORE secret (the keystore, base64) and
+# ANDROID_KEYSTORE_PASSWORD keep every release on one key, so a phone can install
+# a new release over the last. Without them the build makes a throwaway key, and
+# each release has to be uninstalled before the next goes on.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # The engine branch to build: app.chnk, snap and io.png are on main.
+  PETRICHOR_REF: main
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # `git describe` names the version, and the commit count is the
+          # versionCode, so it needs the history and the tags
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,cargo-apk
+
+      # the engine is also built for the runner, to pack the scripts; its
+      # audio, gamepad and clipboard crates link these
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libasound2-dev libudev-dev \
+            libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+
+      # cloned here, not left to `just android`, so the cache below finds its
+      # manifest to key on
+      - run: git clone -q -b "$PETRICHOR_REF" https://github.com/Auxnon/petrichor64 .build/petrichor64
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .build/petrichor64 -> target
+          cache-on-failure: true
+
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/tile-chor.keystore"
+            echo "TILE_CHOR_KEYSTORE=$RUNNER_TEMP/tile-chor.keystore" >> "$GITHUB_ENV"
+            echo "TILE_CHOR_KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+          else
+            echo "::warning::no ANDROID_KEYSTORE secret: signing with a throwaway key"
+            echo "TILE_CHOR_KEYSTORE=$RUNNER_TEMP/tile-chor.keystore" >> "$GITHUB_ENV"
+          fi
+
+      # the runner image ships several NDKs; take its newest
+      - name: Build the APK
+        run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" just android release
+
+      # a run started by hand (not a tag) keeps its APK as a download on the run
+      - uses: actions/upload-artifact@v4
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          name: tile-chor-apk
+          path: dist/*.apk
+
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: dist/*.apk
+          generate_release_notes: true
