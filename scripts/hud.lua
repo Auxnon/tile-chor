@@ -8,6 +8,7 @@
 
 UI = { buttons = {}, msg = "", msg_t = 0, dialog = nil, name = "map", hover = nil, last_cell = nil }
 GW, GH = 320, 240
+VW, VH = 320, 240
 BH = 14 -- button height; bigger on a touchscreen
 SW = 16 -- palette swatch size
 
@@ -32,6 +33,11 @@ function hud_screen()
 	local a = attr()
 	if a ~= nil and a.gw ~= nil then
 		GW, GH = a.gw, a.gh
+		-- the window in gui pixels, which a crisp gui can hang off by part of one
+		VW, VH = GW, GH
+		if a.gui_scale ~= nil and a.gui_scale == math.floor(a.gui_scale) then
+			VW, VH = a.w / a.gui_scale, a.h / a.gui_scale
+		end
 	end
 	if TOUCH then
 		BH = 20
@@ -312,18 +318,14 @@ function dialog_draw()
 end
 
 -- Typing the save name: letters, digits, - and _, backspace.
-NAME_KEYS = "abcdefghijklmnopqrstuvwxyz0123456789"
+NAME_KEYS = "abcdefghijklmnopqrstuvwxyz0123456789-_"
 function name_keys()
-	for i = 1, #NAME_KEYS do
-		local ch = string.sub(NAME_KEYS, i, i)
-		if key(ch, true) then
-			if #UI.name < 20 then
-				UI.name = UI.name .. ch
-			end
+	local typed = string.lower(cin(true))
+	for i = 1, #typed do
+		local ch = string.sub(typed, i, i)
+		if string.find(NAME_KEYS, ch, 1, true) ~= nil and #UI.name < 20 then
+			UI.name = UI.name .. ch
 		end
-	end
-	if key("-", true) and #UI.name < 20 then
-		UI.name = UI.name .. "-"
 	end
 	if key("back", true) and #UI.name > 0 then
 		UI.name = string.sub(UI.name, 1, #UI.name - 1)

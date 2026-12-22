@@ -44,7 +44,7 @@ function main()
 		pal_from_app()
 		cam_apply()
 	else
-		attr({ title = "tile-chor", modernize = 1 })
+		attr({ title = "tile-chor", modernize = 1, crisp = true })
 		gui_fit()
 		sky_paint()
 		tiles_init()
@@ -94,6 +94,13 @@ function sky_paint()
 		local g = math.floor(33 + 50 * t)
 		local b = math.floor(48 + 60 * t)
 		sky:rect(0, y, sky.w, 4, string.format("%02x%02x%02x", r, g, b))
+	end
+end
+
+-- On every resize, which hands back an empty sky.
+function draw()
+	if app == nil then
+		sky_paint()
 	end
 end
 
@@ -430,7 +437,7 @@ end
 
 -- One press, drag and release of the pointer. Called every frame.
 function pointer(m)
-	local gx, gy = m.x * GW, m.y * GH
+	local gx, gy = m.x * VW, m.y * VH
 	local press1 = m.m1 and not PTR.m1
 	local press2 = m.m2 and not PTR.m2
 	local press3 = m.m3 and not PTR.m3
